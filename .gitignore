@@ -1,1 +1,8 @@
 .github/copilot_instructions.md
+node_modules/
+.env
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+npm-debug.log*
+.DS_Store
