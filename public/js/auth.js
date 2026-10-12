@@ -1,4 +1,5 @@
 import { send } from './api.js';
+import './app.js';
 // Login and registration share the API wrapper so both flows receive the same CSRF and error handling.
 const message = document.querySelector('[data-message]');
 const formError = (error) => { message.textContent = error.message; message.className = 'form-message error'; };

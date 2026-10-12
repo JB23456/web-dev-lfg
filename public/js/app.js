@@ -6,6 +6,23 @@ const postCard = (post) => `<article class="post-card"><div class="post-card-top
 
 // Home data is loaded asynchronously from the same API used by the browse page.
 async function loadHome() { const target = document.querySelector('[data-popular]'); if (!target) return; try { const { games } = await get('/api/games/popular'); target.innerHTML = games.map((game, index) => `<a class="game-card game-${index + 1}" href="/browse.html?game=${game.id}"><span>0${index + 1}</span><strong>${escape(game.title)}</strong><small>${escape(game.genre)} / ${game.post_count} open posts</small></a>`).join(''); } catch { target.innerHTML = '<p class="empty">Popular games are taking a quick break.</p>'; } }
-async function updateNav() { try { const { user } = await get('/api/auth/me'); document.querySelectorAll('[data-auth-link]').forEach((link) => { if (user) { link.textContent = 'My account'; link.href = '/account.html'; } }); document.querySelectorAll('[data-register-link]').forEach((link) => { if (user) { link.textContent = 'My posts'; link.href = '/my-posts.html'; } }); } catch { /* The public shell remains usable when auth is unavailable. */ } }
+async function updateNav() {
+	const nav = document.querySelector('.site-header nav');
+	if (!nav) return;
+	try {
+		const { user } = await get('/api/auth/me');
+		const currentPath = window.location.pathname;
+		const link = (href, label) => `<a href="${href}"${currentPath === href ? ' class="active" aria-current="page"' : ''}>${label}</a>`;
+		nav.innerHTML = user
+			? `${link('/browse.html', 'Browse squads')}${link('/my-posts.html', 'My posts')}${link('/account.html', 'Account')}<button class="text-button" data-logout>Log out</button>`
+			: `${link('/browse.html', 'Browse squads')}${link('/login.html', 'Log in')}<a class="button button-small" href="/register.html">Join free</a>`;
+		nav.querySelector('[data-logout]')?.addEventListener('click', async () => {
+			await send('/api/auth/logout', 'POST', {});
+			window.location.href = '/';
+		});
+	} catch {
+		/* The public shell remains usable when the auth check is unavailable. */
+	}
+}
 loadHome(); updateNav();
 export { escape, postCard };
