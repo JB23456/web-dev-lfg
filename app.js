@@ -60,7 +60,8 @@ app.get('/api/posts', (req, res, next) => { try {
   if (req.query.tag) { clauses.push('EXISTS (SELECT 1 FROM post_tags filter_pt JOIN tags filter_t ON filter_t.id = filter_pt.tag_id WHERE filter_pt.post_id = p.id AND filter_t.name = ?)'); params.push(clean(req.query.tag, 40)); }
   const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''; const sort = req.query.sort === 'oldest' ? 'ASC' : 'DESC'; const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 12));
   const total = db.prepare(`SELECT COUNT(*) AS count FROM lfg_posts p JOIN users u ON u.id=p.user_id JOIN games g ON g.id=p.game_id${where}`).get(...params).count;
-  const rows = db.prepare(`${postQuery}${where} GROUP BY p.id ORDER BY p.created_at ${sort} LIMIT ? OFFSET ?`).all(...params, limit, (page - 1) * limit).map(hydratePost); res.json({ posts: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+  // The ID tie-breaker keeps newest-first ordering stable when SQLite timestamps share a second.
+  const rows = db.prepare(`${postQuery}${where} GROUP BY p.id ORDER BY p.created_at ${sort}, p.id ${sort} LIMIT ? OFFSET ?`).all(...params, limit, (page - 1) * limit).map(hydratePost); res.json({ posts: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
 } catch (error) { next(error); } });
 app.get('/api/posts/:id', (req, res) => { const post = db.prepare(`${postQuery} WHERE p.id = ? GROUP BY p.id`).get(Number(req.params.id)); return post ? res.json({ post: hydratePost(post) }) : jsonError(res, 404, 'Post not found'); });
 
