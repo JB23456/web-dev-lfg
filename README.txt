@@ -26,7 +26,7 @@ FEATURES
 - Public home page with popular games loaded asynchronously from the API.
 - Browse page with server-side search, game, genre, sort, pagination, and empty states.
 - Registration, login, logout, session-backed authentication, and CSRF protection.
-- Personal account settings, password changes, account deletion, and own-post management.
+- Personal account settings, name and username changes, password changes, account deletion, and own-post management with success notifications.
 - Responsive mobile-first layout with a navy, cyan, and coral visual system.
 - Accessible labels, focus styles, confirmation for destructive account deletion, and loading/error states.
 

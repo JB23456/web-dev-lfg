@@ -5,7 +5,16 @@ const escape = (value) => { const element = document.createElement('span'); elem
 const postCard = (post) => `<article class="post-card"><div class="post-card-top"><span class="tag">${escape(post.game_title)}</span><span class="muted">@${escape(post.username)}</span></div><h3>${escape(post.description || 'Looking for a good session.')}</h3><div class="post-meta"><span>${new Date(post.play_time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span><strong>${post.players_needed} spot${post.players_needed === 1 ? '' : 's'} open</strong></div><div class="progress"><span style="width:${post.fullness * 100}%"></span></div><div class="post-card-bottom"><span>${post.tags.map((tag) => `<em>${escape(tag)}</em>`).join('')}</span><span>${post.max_squad_size - post.players_needed}/${post.max_squad_size} players</span></div></article>`;
 
 // Home data is loaded asynchronously from the same API used by the browse page.
-async function loadHome() { const target = document.querySelector('[data-popular]'); if (!target) return; try { const { games } = await get('/api/games/popular'); target.innerHTML = games.map((game, index) => `<a class="game-card game-${index + 1}" href="/browse.html?game=${game.id}"><span>0${index + 1}</span><strong>${escape(game.title)}</strong><small>${escape(game.genre)} / ${game.post_count} open posts</small></a>`).join(''); } catch { target.innerHTML = '<p class="empty">Popular games are taking a quick break.</p>'; } }
+async function loadHome() { 
+	const target = document.querySelector('[data-popular]'); 
+	if (!target) return; 
+	try { 
+		const { games } = await get('/api/games/popular'); 
+		target.innerHTML = games.map((game, index) => `<a class="game-card game-${index + 1}" href="/browse.html?game=${game.id}"><span>0${index + 1}</span><strong>${escape(game.title)}</strong><small>${escape(game.genre)} / ${game.post_count} open posts</small></a>`).join(''); 
+	} catch { 
+		target.innerHTML = '<p class="empty">Popular games are taking a quick break.</p>'; } 
+	}
+	
 async function updateNav() {
 	const nav = document.querySelector('.site-header nav');
 	if (!nav) return;
