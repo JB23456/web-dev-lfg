@@ -1,7 +1,12 @@
-import { get, send } from './api.js';
+import { get } from './api.js';
 import { escape, postCard } from './app.js';
-// Reference data and the user's posts load together so the form is ready only with valid game/tag IDs.
-const target = document.querySelector('[data-my-posts]'); const form = document.querySelector('[data-post-form]'); const gameSelect = form.elements.gameId; const tagsSelect = form.elements.tags;
-try { const [{ games }, { tags }, posts] = await Promise.all([get('/api/games'), get('/api/tags'), get('/api/users/me/posts')]); games.forEach((game) => gameSelect.add(new Option(`${game.title} (${game.max_squad_size} max)`, game.id))); tags.forEach((tag) => tagsSelect.add(new Option(tag.name, tag.id))); target.innerHTML = posts.posts.length ? posts.posts.map(postCard).join('') : '<div class="empty"><h2>Your board is clear.</h2><p>Create the first call for your next session.</p></div>'; } catch (error) { if (error.message.includes('Authentication')) window.location.href = '/login.html'; else target.innerHTML = `<p class="form-message error">${escape(error.message)}</p>`; }
-document.querySelector('[data-new-post]').addEventListener('click', () => form.classList.remove('hidden')); document.querySelector('[data-cancel]').addEventListener('click', () => form.classList.add('hidden'));
-form.addEventListener('submit', async (event) => { event.preventDefault(); const data = Object.fromEntries(new FormData(form)); data.tags = [...tagsSelect.selectedOptions].map((option) => Number(option.value)); try { await send('/api/posts', 'POST', data); window.location.reload(); } catch (error) { form.querySelector('[data-message]').textContent = error.message; form.querySelector('[data-message]').className = 'form-message error'; } });
+
+const target = document.querySelector('[data-my-posts]');
+
+try {
+	const { posts } = await get('/api/users/me/posts');
+	target.innerHTML = posts.length ? posts.map(postCard).join('') : '<div class="empty"><h2>Your board is clear.</h2><p>Create the first call for your next session.</p></div>';
+} catch (error) {
+	if (error.message.includes('Authentication')) window.location.href = '/login.html';
+	else target.innerHTML = `<p class="form-message error">${escape(error.message)}</p>`;
+}
