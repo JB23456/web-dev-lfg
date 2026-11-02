@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Choose a game and find your next squad." />
+    <title>Games // Gather</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+    <script type="module" src="/js/games.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">GATHER<span>//</span>LFG</a
+      ><button class="menu-button" type="button" aria-label="Toggle navigation" aria-expanded="false"><span aria-hidden="true"></span></button>
+      <nav>
+        <a class="active" href="/games.html">Games</a><a href="/browse.html">Browse squads</a><a href="/login.html">Log in</a
+        ><a class="button button-small" href="/register.html">Join free</a>
+      </nav>
+    </header>
+    <main class="page-shell">
+      <div class="page-title">
+        <div>
+          <p class="eyebrow">CHOOSE YOUR ARENA</p>
+          <h1>Games.</h1>
+        </div>
+        <p>Pick a game to see every open squad and find your next session.</p>
+      </div>
+      <section class="game-grid game-grid-all" data-games>
+        <p class="loading">Loading games...</p>
+      </section>
+    </main>
+    <footer><span>GATHER // LFG</span><span>Built for better sessions.</span></footer>
+    <script type="module" src="/js/menu.js"></script>
+  </body>
+</html>

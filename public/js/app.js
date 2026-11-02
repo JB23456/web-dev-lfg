@@ -1,4 +1,5 @@
 import { get, send } from './api.js';
+import { coverUrl } from './game-covers.js';
 
 const escape = (value) => {
   const element = document.createElement('span');
@@ -18,7 +19,7 @@ async function loadHome() {
     target.innerHTML = games
       .map(
         (game, index) =>
-          `<a class="game-card game-${index + 1}" href="/browse.html?game=${game.id}"><span>0${index + 1}</span><strong>${escape(game.title)}</strong><small>${escape(game.genre)} / ${game.post_count} open posts</small></a>`,
+          `<a class="game-card game-${index + 1}" href="/browse.html?game=${game.id}"><img src="${coverUrl(game.title, game.genre, index)}" alt="${escape(game.title)} cover"><div class="game-card-copy"><span>0${index + 1} // ${escape(game.genre)}</span><strong>${escape(game.title)}</strong><small>${game.post_count} open posts</small></div></a>`,
       )
       .join('');
   } catch {
@@ -35,8 +36,8 @@ async function updateNav() {
     const link = (href, label) =>
       `<a href="${href}"${currentPath === href ? ' class="active" aria-current="page"' : ''}>${label}</a>`;
     nav.innerHTML = user
-      ? `${link('/browse.html', 'Browse squads')}${link('/my-posts.html', 'My posts')}${link('/account.html', 'Account')}<button class="text-button" data-logout>Log out</button>`
-      : `${link('/browse.html', 'Browse squads')}${link('/login.html', 'Log in')}<a class="button button-small" href="/register.html">Join free</a>`;
+      ? `${link('/games.html', 'Games')}${link('/browse.html', 'Browse squads')}${link('/my-posts.html', 'My posts')}${link('/account.html', 'Account')}<button class="text-button" data-logout>Log out</button>`
+      : `${link('/games.html', 'Games')}${link('/browse.html', 'Browse squads')}${link('/login.html', 'Log in')}<a class="button button-small" href="/register.html">Join free</a>`;
     nav.querySelector('[data-logout]')?.addEventListener('click', async () => {
       await send('/api/auth/logout', 'POST', {});
       window.location.href = '/';

@@ -320,20 +320,40 @@ button {
   gap: 1rem;
 }
 .game-card {
-  min-height: 180px;
-  padding: 1.2rem;
+  min-height: 240px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow: hidden;
   border: 1px solid var(--line);
   background: linear-gradient(135deg, var(--surface), #123b62);
   transition: transform 0.2s;
+}
+.game-card img {
+  width: 100%;
+  height: 145px;
+  display: block;
+  object-fit: cover;
+  border-bottom: 1px solid var(--line);
+}
+.game-card-copy {
+  min-height: 95px;
+  padding: 0.9rem 1.2rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.game-card-copy span {
+  color: var(--coral);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 .game-card:hover {
   transform: translateY(-5px);
   border-color: var(--cyan);
 }
-.game-card span {
+.game-card > span {
   font: 1rem 'DM Mono';
   color: var(--coral);
 }
@@ -344,6 +364,9 @@ button {
 .game-card small,
 .muted {
   color: var(--muted);
+}
+.game-grid-all {
+  grid-template-columns: 1fr;
 }
 footer {
   padding: 2rem 5vw;
