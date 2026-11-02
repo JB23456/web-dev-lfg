@@ -120,11 +120,76 @@ button {
   color: var(--white) !important;
 }
 .menu-button {
-  display: none;
+  display: block;
+  width: 44px;
+  height: 40px;
+  position: relative;
   background: none;
   color: var(--ink);
   border: 1px solid var(--line);
-  padding: 0.5rem;
+  padding: 0;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.menu-button:hover,
+.menu-button:focus-visible {
+  border-color: var(--cyan);
+  background: rgba(116, 213, 229, 0.08);
+}
+.menu-button span,
+.menu-button span::before,
+.menu-button span::after {
+  display: block;
+  width: 18px;
+  height: 2px;
+  margin: auto;
+  background: currentColor;
+  transition:
+    transform 0.2s,
+    opacity 0.2s;
+}
+.menu-button span::before,
+.menu-button span::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+}
+.menu-button span::before {
+  transform: translateY(-6px);
+}
+.menu-button span::after {
+  transform: translateY(6px);
+}
+.menu-button[aria-expanded='true'] span {
+  background: transparent;
+}
+.menu-button[aria-expanded='true'] span::before {
+  transform: rotate(45deg);
+}
+.menu-button[aria-expanded='true'] span::after {
+  transform: rotate(-45deg);
+}
+.site-header nav {
+  position: absolute;
+  top: 100%;
+  left: 5vw;
+  right: 5vw;
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--navy-deep);
+}
+.site-header nav.is-open {
+  display: flex;
+}
+.site-header nav a,
+.site-header nav .text-button {
+  padding: 0.75rem;
+  text-align: left;
 }
 .button {
   display: inline-flex;
@@ -500,6 +565,24 @@ em {
   }
 }
 @media (min-width: 640px) {
+  .menu-button {
+    display: none;
+  }
+  .site-header nav,
+  .site-header nav.is-open {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 1.3rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .site-header nav a,
+  .site-header nav .text-button {
+    padding: 0;
+  }
   .hero {
     grid-template-columns: 1fr 180px;
   }
