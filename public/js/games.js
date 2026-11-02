@@ -1,5 +1,6 @@
 import { get } from './api.js';
 import { coverUrl } from './game-covers.js';
+import './app.js';
 
 const target = document.querySelector('[data-games]');
 
