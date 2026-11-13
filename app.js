@@ -2,7 +2,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
-import SQLiteStoreFactory from 'connect-sqlite3';
+import MySQLStoreFactory from 'express-mysql-session';
 import bcrypt from 'bcrypt';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -10,7 +10,7 @@ import morgan from 'morgan';
 import db from './config/database.js';
 import { env } from './config/env.js';
 
-const SQLiteStore = SQLiteStoreFactory(session);
+const MySQLStore = MySQLStoreFactory(session);
 const app = express();
 const publicDir = path.join(process.cwd(), 'public');
 const jsonError = (res, status, message, details = []) =>
@@ -25,14 +25,28 @@ const publicUser = (user) => ({
   username: user.username,
   createdAt: user.created_at,
 });
+const get = async (query, params = []) => {
+  const [rows] = await db.execute(query, params);
+  return rows[0];
+};
+const all = async (query, params = []) => {
+  const [rows] = await db.execute(query, params);
+  return rows;
+};
+const run = async (query, params = []) => {
+  const [result] = await db.execute(query, params);
+  return result;
+};
 // These helpers keep authentication, CSRF, and response shaping consistent across route groups.
-const getUser = (req) =>
-  req.session.userId
-    ? db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId)
-    : null;
-const requireAuth = (req, res, next) => {
-  if (!getUser(req)) return jsonError(res, 401, 'Authentication required');
-  next();
+const getUser = async (req) =>
+  req.session.userId ? get('SELECT * FROM users WHERE id = ?', [req.session.userId]) : null;
+const requireAuth = async (req, res, next) => {
+  try {
+    if (!(await getUser(req))) return jsonError(res, 401, 'Authentication required');
+    next();
+  } catch (error) {
+    next(error);
+  }
 };
 const requireCsrf = (req, res, next) => {
   if (!req.session.csrf || req.get('x-csrf-token') !== req.session.csrf)
@@ -66,7 +80,13 @@ app.use(express.json({ limit: '20kb' }));
 app.use(morgan('tiny'));
 app.use(
   session({
-    store: new SQLiteStore({ db: 'sessions.sqlite', dir: './db' }),
+    store: new MySQLStore({
+      host: env.databaseHost,
+      port: env.databasePort,
+      user: env.databaseUser,
+      password: env.databasePassword,
+      database: env.databaseName,
+    }),
     secret: env.sessionSecret,
     resave: false,
     saveUninitialized: false,
@@ -87,9 +107,14 @@ app.get('/api/csrf', (req, res) => {
   res.json({ token: req.session.csrf });
 });
 // Authentication routes regenerate the session after login to prevent session fixation.
-app.get('/api/auth/me', (req, res) =>
-  res.json({ user: getUser(req) ? publicUser(getUser(req)) : null }),
-);
+app.get('/api/auth/me', async (req, res, next) => {
+  try {
+    const user = await getUser(req);
+    res.json({ user: user ? publicUser(user) : null });
+  } catch (error) {
+    next(error);
+  }
+});
 app.post('/api/auth/register', requireCsrf, async (req, res, next) => {
   try {
     const name = clean(req.body.name, 80);
@@ -97,28 +122,26 @@ app.post('/api/auth/register', requireCsrf, async (req, res, next) => {
     const password = String(req.body.password || '');
     if (name.length < 2 || !/^[a-z0-9_]{3,30}$/.test(username) || password.length < 8)
       return jsonError(res, 422, 'Please provide valid registration details.');
-    if (db.prepare('SELECT id FROM users WHERE username = ?').get(username))
+    if (await get('SELECT id FROM users WHERE username = ?', [username]))
       return jsonError(res, 409, 'That username is already in use.');
-    const result = db
-      .prepare('INSERT INTO users (name, username, password_hash) VALUES (?, ?, ?)')
-      .run(name, username, await bcrypt.hash(password, 12));
-    req.session.userId = result.lastInsertRowid;
-    res
-      .status(201)
-      .json({
-        user: publicUser(
-          db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid),
-        ),
-      });
+    const result = await run('INSERT INTO users (name, username, password_hash) VALUES (?, ?, ?)', [
+      name,
+      username,
+      await bcrypt.hash(password, 12),
+    ]);
+    req.session.userId = result.insertId;
+    res.status(201).json({
+      user: publicUser(await get('SELECT * FROM users WHERE id = ?', [result.insertId])),
+    });
   } catch (error) {
     next(error);
   }
 });
 app.post('/api/auth/login', requireCsrf, async (req, res, next) => {
   try {
-    const user = db
-      .prepare('SELECT * FROM users WHERE username = ?')
-      .get(clean(req.body.username, 30).toLowerCase());
+    const user = await get('SELECT * FROM users WHERE username = ?', [
+      clean(req.body.username, 30).toLowerCase(),
+    ]);
     const valid =
       user && (await bcrypt.compare(String(req.body.password || ''), user.password_hash));
     if (!valid) return jsonError(res, 401, 'Invalid username or password.');
@@ -137,24 +160,34 @@ app.post('/api/auth/logout', requireAuth, requireCsrf, (req, res) =>
 );
 
 // Public reference data powers the home page, filters, and post forms without duplicating seed data in the browser.
-app.get('/api/games', (req, res) =>
-  res.json({
-    games: db.prepare('SELECT id, title, genre, max_squad_size FROM games ORDER BY title').all(),
-  }),
-);
-app.get('/api/games/popular', (req, res) =>
-  res.json({
-    games: db
-      .prepare(
+app.get('/api/games', async (req, res, next) => {
+  try {
+    res.json({
+      games: await all('SELECT id, title, genre, max_squad_size FROM games ORDER BY title'),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+app.get('/api/games/popular', async (req, res, next) => {
+  try {
+    res.json({
+      games: await all(
         'SELECT g.id, g.title, g.genre, COUNT(p.id) AS post_count FROM games g LEFT JOIN lfg_posts p ON p.game_id = g.id GROUP BY g.id ORDER BY post_count DESC, g.title LIMIT 3',
-      )
-      .all(),
-  }),
-);
-app.get('/api/tags', (req, res) =>
-  res.json({ tags: db.prepare('SELECT id, name FROM tags ORDER BY name').all() }),
-);
-app.get('/api/posts', (req, res, next) => {
+      ),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+app.get('/api/tags', async (req, res, next) => {
+  try {
+    res.json({ tags: await all('SELECT id, name FROM tags ORDER BY name') });
+  } catch (error) {
+    next(error);
+  }
+});
+app.get('/api/posts', async (req, res, next) => {
   try {
     const clauses = [];
     const params = [];
@@ -185,32 +218,37 @@ app.get('/api/posts', (req, res, next) => {
     const sort = req.query.sort === 'oldest' ? 'ASC' : 'DESC';
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 12));
-    const total = db
-      .prepare(
+    const total = (
+      await get(
         `SELECT COUNT(*) AS count FROM lfg_posts p JOIN users u ON u.id=p.user_id JOIN games g ON g.id=p.game_id${where}`,
+        params,
       )
-      .get(...params).count;
-    // The ID tie-breaker keeps newest-first ordering stable when SQLite timestamps share a second.
-    const rows = db
-      .prepare(
+    ).count;
+    // The ID tie-breaker keeps newest-first ordering stable when timestamps share a second.
+    const rows = (
+      await all(
         `${postQuery}${where} GROUP BY p.id ORDER BY p.created_at ${sort}, p.id ${sort} LIMIT ? OFFSET ?`,
+        [...params, limit, (page - 1) * limit],
       )
-      .all(...params, limit, (page - 1) * limit)
-      .map(hydratePost);
+    ).map(hydratePost);
     res.json({ posts: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   } catch (error) {
     next(error);
   }
 });
-app.get('/api/posts/:id', (req, res) => {
-  const post = db.prepare(`${postQuery} WHERE p.id = ? GROUP BY p.id`).get(Number(req.params.id));
-  return post ? res.json({ post: hydratePost(post) }) : jsonError(res, 404, 'Post not found');
+app.get('/api/posts/:id', async (req, res, next) => {
+  try {
+    const post = await get(`${postQuery} WHERE p.id = ? GROUP BY p.id`, [Number(req.params.id)]);
+    return post ? res.json({ post: hydratePost(post) }) : jsonError(res, 404, 'Post not found');
+  } catch (error) {
+    next(error);
+  }
 });
 
 // Validate the selected game's squad limit before writing so the database cannot receive an impossible post.
-const validatePost = (body) => {
+const validatePost = async (body) => {
   const gameId = Number(body.gameId);
-  const game = db.prepare('SELECT * FROM games WHERE id = ?').get(gameId);
+  const game = await get('SELECT * FROM games WHERE id = ?', [gameId]);
   const players = Number(body.playersNeeded);
   if (
     !game ||
@@ -229,109 +267,141 @@ const validatePost = (body) => {
     tags: Array.isArray(body.tags) ? body.tags.slice(0, 5).map((tag) => Number(tag)) : [],
   };
 };
-const writeTags = (postId, tags) => {
-  db.prepare('DELETE FROM post_tags WHERE post_id = ?').run(postId);
-  const insert = db.prepare('INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)');
-  tags.forEach((tagId) => insert.run(postId, tagId));
+const writeTags = async (postId, tags) => {
+  await run('DELETE FROM post_tags WHERE post_id = ?', [postId]);
+  await Promise.all(
+    tags.map((tagId) =>
+      run('INSERT IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId, tagId]),
+    ),
+  );
 };
-app.post('/api/posts', requireAuth, requireCsrf, (req, res) => {
-  const input = validatePost(req.body);
-  if (!input) return jsonError(res, 422, 'Check the game, play time, and players needed.');
-  const result = db
-    .prepare(
+app.post('/api/posts', requireAuth, requireCsrf, async (req, res, next) => {
+  try {
+    const input = await validatePost(req.body);
+    if (!input) return jsonError(res, 422, 'Check the game, play time, and players needed.');
+    const result = await run(
       'INSERT INTO lfg_posts (user_id, game_id, play_time, players_needed, description) VALUES (?, ?, ?, ?, ?)',
-    )
-    .run(req.session.userId, input.gameId, input.playTime, input.players, input.description);
-  writeTags(result.lastInsertRowid, input.tags);
-  res
-    .status(201)
-    .json({
-      post: hydratePost(
-        db.prepare(`${postQuery} WHERE p.id = ? GROUP BY p.id`).get(result.lastInsertRowid),
-      ),
-    });
-});
-app.put('/api/posts/:id', requireAuth, requireCsrf, (req, res) => {
-  const existing = db.prepare('SELECT * FROM lfg_posts WHERE id = ?').get(Number(req.params.id));
-  if (!existing) return jsonError(res, 404, 'Post not found');
-  if (existing.user_id !== req.session.userId)
-    return jsonError(res, 403, 'You can only edit your own posts.');
-  const input = validatePost(req.body);
-  if (!input) return jsonError(res, 422, 'Check the game, play time, and players needed.');
-  db.prepare(
-    "UPDATE lfg_posts SET game_id=?, play_time=?, players_needed=?, description=?, updated_at=datetime('now') WHERE id=?",
-  ).run(input.gameId, input.playTime, input.players, input.description, existing.id);
-  writeTags(existing.id, input.tags);
-  res.json({
-    post: hydratePost(db.prepare(`${postQuery} WHERE p.id = ? GROUP BY p.id`).get(existing.id)),
-  });
-});
-app.delete('/api/posts/:id', requireAuth, requireCsrf, (req, res) => {
-  const post = db.prepare('SELECT * FROM lfg_posts WHERE id = ?').get(Number(req.params.id));
-  if (!post) return jsonError(res, 404, 'Post not found');
-  if (post.user_id !== req.session.userId)
-    return jsonError(res, 403, 'You can only delete your own posts.');
-  db.prepare('DELETE FROM lfg_posts WHERE id = ?').run(post.id);
-  res.status(204).end();
-});
-app.get('/api/users/me', requireAuth, (req, res) => {
-  const user = getUser(req);
-  const preferredGames = db
-    .prepare(
-      'SELECT g.id, g.title FROM games g JOIN user_preferred_games p ON p.game_id=g.id WHERE p.user_id=?',
-    )
-    .all(user.id);
-  res.json({ user: publicUser(user), preferredGames });
-});
-app.get('/api/users/me/posts', requireAuth, (req, res) =>
-  res.json({
-    posts: db
-      .prepare(`${postQuery} WHERE p.user_id = ? GROUP BY p.id ORDER BY p.created_at DESC`)
-      .all(req.session.userId)
-      .map(hydratePost),
-  }),
-);
-app.put('/api/users/me', requireAuth, requireCsrf, (req, res) => {
-  const name = clean(req.body.name, 80);
-  const username = clean(req.body.username, 30).toLowerCase();
-  if (name.length < 2) return jsonError(res, 422, 'Name is too short.');
-  if (!/^[a-z0-9_]{3,30}$/.test(username))
-    return jsonError(
-      res,
-      422,
-      'Username must be 3-30 characters and use only letters, numbers, or underscores.',
+      [req.session.userId, input.gameId, input.playTime, input.players, input.description],
     );
-  if (
-    db
-      .prepare('SELECT id FROM users WHERE username = ? AND id != ?')
-      .get(username, req.session.userId)
-  )
-    return jsonError(res, 409, 'That username is already in use.');
-  db.prepare('UPDATE users SET name=?, username=? WHERE id=?').run(
-    name,
-    username,
-    req.session.userId,
-  );
-  res.json({ user: publicUser(getUser(req)) });
+    await writeTags(result.insertId, input.tags);
+    res.status(201).json({
+      post: hydratePost(await get(`${postQuery} WHERE p.id = ? GROUP BY p.id`, [result.insertId])),
+    });
+  } catch (error) {
+    next(error);
+  }
 });
-app.put('/api/users/me/password', requireAuth, requireCsrf, async (req, res) => {
-  const user = getUser(req);
-  if (!(await bcrypt.compare(String(req.body.currentPassword || ''), user.password_hash)))
-    return jsonError(res, 403, 'Current password is incorrect.');
-  if (String(req.body.newPassword || '').length < 8)
-    return jsonError(res, 422, 'New password must be at least 8 characters.');
-  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(
-    await bcrypt.hash(req.body.newPassword, 12),
-    user.id,
-  );
-  res.status(204).end();
+app.put('/api/posts/:id', requireAuth, requireCsrf, async (req, res, next) => {
+  try {
+    const existing = await get('SELECT * FROM lfg_posts WHERE id = ?', [Number(req.params.id)]);
+    if (!existing) return jsonError(res, 404, 'Post not found');
+    if (existing.user_id !== req.session.userId)
+      return jsonError(res, 403, 'You can only edit your own posts.');
+    const input = await validatePost(req.body);
+    if (!input) return jsonError(res, 422, 'Check the game, play time, and players needed.');
+    await run(
+      'UPDATE lfg_posts SET game_id=?, play_time=?, players_needed=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?',
+      [input.gameId, input.playTime, input.players, input.description, existing.id],
+    );
+    await writeTags(existing.id, input.tags);
+    res.json({
+      post: hydratePost(await get(`${postQuery} WHERE p.id = ? GROUP BY p.id`, [existing.id])),
+    });
+  } catch (error) {
+    next(error);
+  }
 });
-app.delete('/api/users/me', requireAuth, requireCsrf, async (req, res) => {
-  const user = getUser(req);
-  if (!(await bcrypt.compare(String(req.body.password || ''), user.password_hash)))
-    return jsonError(res, 403, 'Password is incorrect.');
-  db.prepare('DELETE FROM users WHERE id=?').run(user.id);
-  req.session.destroy(() => res.status(204).end());
+app.delete('/api/posts/:id', requireAuth, requireCsrf, async (req, res, next) => {
+  try {
+    const post = await get('SELECT * FROM lfg_posts WHERE id = ?', [Number(req.params.id)]);
+    if (!post) return jsonError(res, 404, 'Post not found');
+    if (post.user_id !== req.session.userId)
+      return jsonError(res, 403, 'You can only delete your own posts.');
+    await run('DELETE FROM lfg_posts WHERE id = ?', [post.id]);
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+app.get('/api/users/me', requireAuth, async (req, res, next) => {
+  try {
+    const user = await getUser(req);
+    const preferredGames = await all(
+      'SELECT g.id, g.title FROM games g JOIN user_preferred_games p ON p.game_id=g.id WHERE p.user_id=?',
+      [user.id],
+    );
+    res.json({ user: publicUser(user), preferredGames });
+  } catch (error) {
+    next(error);
+  }
+});
+app.get('/api/users/me/posts', requireAuth, async (req, res, next) => {
+  try {
+    res.json({
+      posts: (
+        await all(`${postQuery} WHERE p.user_id = ? GROUP BY p.id ORDER BY p.created_at DESC`, [
+          req.session.userId,
+        ])
+      ).map(hydratePost),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+app.put('/api/users/me', requireAuth, requireCsrf, async (req, res, next) => {
+  try {
+    const name = clean(req.body.name, 80);
+    const username = clean(req.body.username, 30).toLowerCase();
+    if (name.length < 2) return jsonError(res, 422, 'Name is too short.');
+    if (!/^[a-z0-9_]{3,30}$/.test(username))
+      return jsonError(
+        res,
+        422,
+        'Username must be 3-30 characters and use only letters, numbers, or underscores.',
+      );
+    if (
+      await get('SELECT id FROM users WHERE username = ? AND id != ?', [
+        username,
+        req.session.userId,
+      ])
+    )
+      return jsonError(res, 409, 'That username is already in use.');
+    await run('UPDATE users SET name=?, username=? WHERE id=?', [
+      name,
+      username,
+      req.session.userId,
+    ]);
+    res.json({ user: publicUser(await getUser(req)) });
+  } catch (error) {
+    next(error);
+  }
+});
+app.put('/api/users/me/password', requireAuth, requireCsrf, async (req, res, next) => {
+  try {
+    const user = await getUser(req);
+    if (!(await bcrypt.compare(String(req.body.currentPassword || ''), user.password_hash)))
+      return jsonError(res, 403, 'Current password is incorrect.');
+    if (String(req.body.newPassword || '').length < 8)
+      return jsonError(res, 422, 'New password must be at least 8 characters.');
+    await run('UPDATE users SET password_hash=? WHERE id=?', [
+      await bcrypt.hash(req.body.newPassword, 12),
+      user.id,
+    ]);
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+app.delete('/api/users/me', requireAuth, requireCsrf, async (req, res, next) => {
+  try {
+    const user = await getUser(req);
+    if (!(await bcrypt.compare(String(req.body.password || ''), user.password_hash)))
+      return jsonError(res, 403, 'Password is incorrect.');
+    await run('DELETE FROM users WHERE id=?', [user.id]);
+    req.session.destroy(() => res.status(204).end());
+  } catch (error) {
+    next(error);
+  }
 });
 
 // The final handlers keep unknown API paths and unexpected errors in the same JSON shape as validation errors.

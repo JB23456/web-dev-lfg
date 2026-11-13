@@ -6,7 +6,12 @@ import { env } from '../config/env.js';
 
 const schema = fs.readFileSync(path.join(process.cwd(), 'db/schema.sql'), 'utf8');
 // The schema intentionally resets local data so students can always reproduce the marked demo state.
-db.exec(schema);
+for (const statement of schema
+  .split(';')
+  .map((statement) => statement.trim())
+  .filter(Boolean)) {
+  await db.execute(statement);
+}
 const games = [
   ['Apex Legends', 3, 'Battle Royale'],
   ['Valorant', 5, 'FPS'],
@@ -34,44 +39,59 @@ const tags = [
   'mic-required',
   'no-mic',
 ];
-const addGame = db.prepare('INSERT INTO games (title, max_squad_size, genre) VALUES (?, ?, ?)');
-games.forEach((game) => addGame.run(...game));
-const addTag = db.prepare('INSERT INTO tags (name) VALUES (?)');
-tags.forEach((tag) => addTag.run(tag));
+for (const game of games) {
+  await db.execute('INSERT INTO games (title, max_squad_size, genre) VALUES (?, ?, ?)', game);
+}
+for (const tag of tags) {
+  await db.execute('INSERT INTO tags (name) VALUES (?)', [tag]);
+}
 // Seed accounts use a real bcrypt hash; the plain demo password is only read from .env/default config.
-const passwordHash = bcrypt.hashSync(env.demoPassword, 12);
-const addUser = db.prepare('INSERT INTO users (name, username, password_hash) VALUES (?, ?, ?)');
-['Alex Morgan', 'Jamie Lee', 'Taylor Reed', 'Morgan Stone', 'Sam Patel', 'Casey Byrne'].forEach(
-  (name, index) => addUser.run(name, `player${index + 1}`, passwordHash),
-);
-const gameIds = db
-  .prepare('SELECT id FROM games ORDER BY id')
-  .all()
-  .map((row) => row.id);
-const tagIds = db
-  .prepare('SELECT id FROM tags ORDER BY id')
-  .all()
-  .map((row) => row.id);
-const addPost = db.prepare(
-  'INSERT INTO lfg_posts (user_id, game_id, play_time, players_needed, description) VALUES (?, ?, ?, ?, ?)',
-);
-const addPostTag = db.prepare('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)');
+const passwordHash = await bcrypt.hash(env.demoPassword, 12);
+for (const [index, name] of [
+  'Alex Morgan',
+  'Jamie Lee',
+  'Taylor Reed',
+  'Morgan Stone',
+  'Sam Patel',
+  'Casey Byrne',
+].entries()) {
+  await db.execute('INSERT INTO users (name, username, password_hash) VALUES (?, ?, ?)', [
+    name,
+    `player${index + 1}`,
+    passwordHash,
+  ]);
+}
+const [gameRows] = await db.execute('SELECT id FROM games ORDER BY id');
+const gameIds = gameRows.map((row) => row.id);
+const [tagRows] = await db.execute('SELECT id FROM tags ORDER BY id');
+const tagIds = tagRows.map((row) => row.id);
 // Deterministic cycling gives the browse page varied, repeatable data without a large SQL dump.
 for (let index = 0; index < 40; index += 1) {
   const gameId = gameIds[index % gameIds.length];
   const userId = (index % 6) + 1;
-  const post = addPost.run(
-    userId,
-    gameId,
-    new Date(Date.now() + (index + 1) * 3600000).toISOString(),
-    (index % 3) + 1,
-    index % 2
-      ? 'Looking for friendly teammates for a relaxed session.'
-      : "Let's build a squad and communicate clearly.",
+  const [post] = await db.execute(
+    'INSERT INTO lfg_posts (user_id, game_id, play_time, players_needed, description) VALUES (?, ?, ?, ?, ?)',
+    [
+      userId,
+      gameId,
+      new Date(Date.now() + (index + 1) * 3600000).toISOString(),
+      (index % 3) + 1,
+      index % 2
+        ? 'Looking for friendly teammates for a relaxed session.'
+        : "Let's build a squad and communicate clearly.",
+    ],
   );
-  addPostTag.run(post.lastInsertRowid, tagIds[index % tagIds.length]);
-  if (index % 4 === 0) addPostTag.run(post.lastInsertRowid, tagIds[(index + 2) % tagIds.length]);
+  await db.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [
+    post.insertId,
+    tagIds[index % tagIds.length],
+  ]);
+  if (index % 4 === 0) {
+    await db.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [
+      post.insertId,
+      tagIds[(index + 2) % tagIds.length],
+    ]);
+  }
 }
-console.log(`Database initialised at ${path.resolve(env.databaseFile)}`);
+console.log(`Database initialised in MySQL database ${env.databaseName}`);
 console.log(`Demo login: player1 / ${env.demoPassword}`);
-db.close();
+await db.end();
