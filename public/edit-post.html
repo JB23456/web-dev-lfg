@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Edit LFG post // Gather</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+    <script type="module" src="/js/post-form.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">GATHER<span>//</span>LFG</a>
+      <button class="menu-button" type="button" aria-label="Toggle navigation" aria-expanded="false"><span aria-hidden="true"></span></button>
+      <nav>
+        <a href="/browse.html">Browse squads</a><a class="active" href="/my-posts.html">My posts</a
+        ><a href="/account.html">Account</a><button class="text-button" data-logout>Log out</button>
+      </nav>
+    </header>
+    <main class="page-shell narrow">
+      <div class="page-title">
+        <div>
+          <p class="eyebrow">YOUR CALLS</p>
+          <h1>Edit your post.</h1>
+        </div>
+        <p>Update your game, squad size, tags, or session details.</p>
+      </div>
+      <form class="panel post-form" data-post-form data-mode="edit">
+        <label>Game<select name="gameId" required></select></label
+        ><label>Playing at<input name="playTime" type="datetime-local" required /></label
+        ><label
+          >Players needed<input name="playersNeeded" type="number" min="1" value="1" required
+        /></label>
+        <fieldset class="tag-options">
+          <legend>Tags</legend>
+          <div data-tags></div>
+        </fieldset>
+        <label
+          >Description<textarea
+            name="description"
+            rows="4"
+            maxlength="1000"
+            placeholder="What kind of session are you looking for?"
+          ></textarea>
+        </label>
+        <div class="form-actions">
+          <button class="button" type="submit">Save changes</button
+          ><a class="button button-quiet" href="/my-posts.html">Cancel</a>
+        </div>
+      </form>
+      <p class="form-message" data-message></p>
+    </main>
+    <footer><span>GATHER // LFG</span><span>Built for better sessions.</span></footer>
+    <script type="module" src="/js/menu.js"></script>
+  </body>
+</html>

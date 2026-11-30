@@ -99,7 +99,6 @@ app.use(
   }),
 );
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7' }));
-app.use(express.static(publicDir));
 
 // A token is created lazily and stored in the session; state-changing fetch calls send it in a header.
 app.get('/api/csrf', (req, res) => {
@@ -403,6 +402,17 @@ app.delete('/api/users/me', requireAuth, requireCsrf, async (req, res, next) => 
     next(error);
   }
 });
+
+// Do not serve the edit form to logged-out visitors; the update API also verifies post ownership.
+app.get('/edit-post.html', async (req, res, next) => {
+  try {
+    if (!(await getUser(req))) return res.redirect('/login.html');
+    res.sendFile(path.join(publicDir, 'edit-post.html'));
+  } catch (error) {
+    next(error);
+  }
+});
+app.use(express.static(publicDir));
 
 // The final handlers keep unknown API paths and unexpected errors in the same JSON shape as validation errors.
 app.use('/api', (req, res) => jsonError(res, 404, 'API endpoint not found'));

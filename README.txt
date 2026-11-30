@@ -42,7 +42,7 @@ FEATURES
 - Public home page with popular games loaded asynchronously from the API.
 - Browse page with server-side search, game, genre, sort, pagination, and empty states.
 - Registration, login, logout, session-backed authentication, and CSRF protection.
-- Personal account settings, name and username changes, password changes, account deletion, and own-post management with success notifications.
+- Personal account settings, name and username changes, password changes, account deletion, and own-post creation, editing, and deletion.
 - Responsive mobile-first layout with a navy, cyan, and coral visual system.
 - Accessible labels, focus styles, confirmation for destructive account deletion, and loading/error states.
 
@@ -66,7 +66,7 @@ PUT  /api/users/me/password
 DELETE /api/users/me
 GET  /api/users/me/posts
 
-API responses use JSON objects with an error object for failures. Protected endpoints return 401 when logged out and 403 when ownership or CSRF checks fail. Validation failures return 422 and duplicate usernames return 409.
+API responses use JSON objects with an error object for failures. Post editing is available from the authenticated My posts page; updates use `PUT /api/posts/:id` and require login, a valid CSRF token, and ownership of the post. Protected endpoints return 401 when logged out and 403 when ownership or CSRF checks fail. Validation failures return 422 and duplicate usernames return 409.
 
 PACKAGE CHOICES AND CODE COMMENTS
 Express owns HTTP routing and middleware. mysql2 provides a pooled,
@@ -95,4 +95,4 @@ SECURITY NOTES
 - SESSION_SECRET and local environment files are ignored by Git. Set secure cookies automatically in production.
 
 ASSUMPTIONS AND NEXT STEPS
-This first implementation keeps the optional RAWG integration out so the app works without external credentials. The form currently covers create/delete flows; a future pass can add inline post editing and preferred-game controls without changing the API shape. The MySQL session store creates its sessions table automatically at runtime.
+This first implementation keeps the optional RAWG integration out so the app works without external credentials. Preferred-game controls remain a possible future improvement. The MySQL session store creates its sessions table automatically at runtime.

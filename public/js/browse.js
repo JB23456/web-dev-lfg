@@ -25,7 +25,7 @@ async function loadPosts() {
     const data = await get(`/api/posts?${params}`);
     count.textContent = `${data.pagination.total} open post${data.pagination.total === 1 ? '' : 's'}`;
     postsTarget.innerHTML = data.posts.length
-      ? data.posts.map(postCard).join('')
+      ? data.posts.map((post) => postCard(post)).join('')
       : '<div class="empty"><h2>No posts match your filters.</h2><p>Try widening the search and check again.</p></div>';
     pagination.innerHTML =
       data.pagination.pages > 1
