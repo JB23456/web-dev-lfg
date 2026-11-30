@@ -449,6 +449,15 @@ textarea:focus {
   gap: 1rem;
   align-items: center;
 }
+.post-card-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.button.button-danger:hover {
+  background: var(--coral);
+  border-color: var(--coral);
+  color: var(--navy-deep);
+}
 .post-card h3 {
   font-size: 1.1rem;
   min-height: 3.2rem;

@@ -66,7 +66,7 @@ PUT  /api/users/me/password
 DELETE /api/users/me
 GET  /api/users/me/posts
 
-API responses use JSON objects with an error object for failures. Post editing is available from the authenticated My posts page; updates use `PUT /api/posts/:id` and require login, a valid CSRF token, and ownership of the post. Protected endpoints return 401 when logged out and 403 when ownership or CSRF checks fail. Validation failures return 422 and duplicate usernames return 409.
+API responses use JSON objects with an error object for failures. The authenticated My posts page lets users edit and delete their own posts. Updates use `PUT /api/posts/:id`; deletions use `DELETE /api/posts/:id`. Both require login, a valid CSRF token, and post ownership. Protected endpoints return 401 when logged out and 403 when ownership or CSRF checks fail. Validation failures return 422 and duplicate usernames return 409.
 
 PACKAGE CHOICES AND CODE COMMENTS
 Express owns HTTP routing and middleware. mysql2 provides a pooled,
